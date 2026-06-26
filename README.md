@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://github.com/Joy-S-07/Agentic-CLI-Tool">
+  <a href="https://github.com/0xJoy07/Agentic-CLI-Tool">
     <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=50&duration=4000&pause=1000&color=9C51FF&center=true&vCenter=true&width=800&height=100&lines=Infinite+Void;Your+AI+Coding+Assistant;Powered+by+NVIDIA+NIM;Fast.+Interactive.+Agentic." alt="Infinite Void Animated Logo" />
   </a>
 
@@ -8,8 +8,8 @@
   </p>
 
   <p align="center">
-    <a href="https://github.com/Joy-S-07/Agentic-CLI-Tool/stargazers"><img src="https://img.shields.io/github/stars/Joy-S-07/Agentic-CLI-Tool?color=9C51FF&style=for-the-badge" alt="Stars" /></a>
-    <a href="https://github.com/Joy-S-07/Agentic-CLI-Tool/network/members"><img src="https://img.shields.io/github/forks/Joy-S-07/Agentic-CLI-Tool?color=5A2D99&style=for-the-badge" alt="Forks" /></a>
+    <a href="https://github.com/0xJoy07/Agentic-CLI-Tool/stargazers"><img src="https://img.shields.io/github/stars/0xJoy07/Agentic-CLI-Tool?color=9C51FF&style=for-the-badge" alt="Stars" /></a>
+    <a href="https://github.com/0xJoy07/Agentic-CLI-Tool/network/members"><img src="https://img.shields.io/github/forks/0xJoy07/Agentic-CLI-Tool?color=5A2D99&style=for-the-badge" alt="Forks" /></a>
     <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge" alt="License" /></a>
     <a href="https://build.nvidia.com"><img src="https://img.shields.io/badge/Powered_by-NVIDIA_NIM-76B900.svg?style=for-the-badge&logo=nvidia&logoColor=white" alt="NVIDIA" /></a>
   </p>
@@ -33,7 +33,7 @@ You can easily install `infinite-void` locally using `pip`. It requires **Python
 
 1. **Clone this repository:**
    ```bash
-   git clone https://github.com/Joy-S-07/Agentic-CLI-Tool.git
+   git clone https://github.com/0xJoy07/Agentic-CLI-Tool.git
    cd Agentic-CLI-Tool
    ```
 2. **Install the package in editable mode:**
