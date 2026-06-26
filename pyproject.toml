@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infinite-void"
+version = "0.1.0"
+description = "Colorful NVIDIA free-endpoint CLI agent"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31.0",
+]
+
+[project.scripts]
+infinite-void = "infinite_void.infinite_void:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["infinite_void*"]
