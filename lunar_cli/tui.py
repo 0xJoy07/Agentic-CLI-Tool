@@ -1,17 +1,41 @@
+from contextlib import closing
 import threading
+
+import asyncio
 
 from textual import work
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, Footer, Input, RichLog, Select, Static
+from textual.screen import ModalScreen
+from textual.widgets import OptionList, Button, Footer, Input, RichLog, Select, Static
 
-from .auth import PORTALS, connect
+from .auth import account
+from .commands import Choices, WorkspaceState, dispatch
 from .engine import database, run, undo
 from .providers import PROVIDERS
 
-LABELS = {"chatgpt": "ChatGPT / Codex", "anthropic": "Claude", "opencode": "OpenCode",
-          "kilo": "Kilo Gateway", "nvidia": "NVIDIA NIM", "openrouter": "OpenRouter",
-          "fake": "Offline demo"}
+class Picker(ModalScreen):
+    BINDINGS = [("escape", "cancel", "Cancel")]
+    DEFAULT_CSS = """
+    Picker { align: center middle; }
+    Picker Vertical { width: 75%; height: 70%; background: #191e26; padding: 1 2; }
+    Picker OptionList { height: 1fr; }
+    """
+
+    def __init__(self, choices):
+        super().__init__()
+        self.choices = choices
+
+    def compose(self):
+        with Vertical():
+            yield Static(self.choices.title + "   (Esc to cancel)")
+            yield OptionList(*self.choices.items)
+
+    def on_option_list_option_selected(self, event):
+        self.dismiss(self.choices.items[event.option_index])
+
+    def action_cancel(self):
+        self.dismiss(None)
 
 
 class Workspace(App):
@@ -45,13 +69,14 @@ class Workspace(App):
                 with Horizontal(id="review"):
                     yield Button("Apply", id="apply", variant="success")
                     yield Button("Decline", id="decline")
-                yield Input(placeholder="Describe a change or inspection", id="task")
+                yield Input(placeholder="Enter a task or /help", id="task")
             with Vertical(id="side"):
                 yield Static(f"Session  {self.sid[:8]}\n{self.route}", id="context", markup=False)
                 yield Static("Provider")
-                yield Select([(LABELS.get(k,k.title()), k) for k in PROVIDERS],
+                yield Select([(PROVIDERS[k], k) for k in PROVIDERS],
                              value=self.route.partition(":")[0], allow_blank=False, id="provider")
                 yield Button("Connect account", id="connect")
+                yield Button("Choose model", id="models")
                 yield Static("Permissions")
                 yield Select([(k.title(),k) for k in ("plan","approval","full")],
                              value=self.mode, allow_blank=False, id="mode")
@@ -65,6 +90,7 @@ class Workspace(App):
 
     def on_mount(self):
         self.query_one("#activity").border_title = "Task activity"
+        self.log_line("Choose a provider, then /login and /model. Type /help for all commands.")
         self.query_one("#task").focus()
 
     def action_providers(self):
@@ -79,7 +105,7 @@ class Workspace(App):
         if event.select.id == "mode":
             self.mode = event.value
         elif event.value != self.route.partition(":")[0]:
-            self.route = event.value + ":" + PROVIDERS[event.value][1]
+            self.route = event.value + ":default"
             db = database()
             try:
                 with db:
@@ -107,23 +133,59 @@ class Workspace(App):
             self.query_one("#review").display = False
         elif button == "undo":
             self.undo_edit()
-        elif button == "connect":
-            provider = self.route.partition(":")[0]
-            if provider not in PORTALS and provider != "chatgpt":
-                self.log_line("This provider runs locally.")
-                return
-            try:
-                with self.suspend():
-                    connect(provider, True)
-                self.log_line(f"{provider} setup completed.")
-            except Exception as exc:
-                self.log_line(f"Connection failed: {exc}")
+        elif button in ("connect", "models"):
+            self.command("/login" if button == "connect" else "/model")
+
+    @work(group="commands")
+    async def command(self, line):
+        if self.busy:
+            return
+        self.busy = True
+        self.query_one("#side").disabled = True
+        self.query_one("#task").disabled = True
+        state = WorkspaceState(self.root, self.sid, self.route, self.mode)
+        def authenticate(provider, login):
+            with self.suspend():
+                return account(provider, login)
+        try:
+            with closing(database()) as db:
+                if line.split()[0] in ("/model", "/models"):
+                    self.log_line("Loading provider catalog...")
+                    def load_catalog():
+                        with closing(database()) as worker_db:
+                            return dispatch(worker_db, state, line)
+                    result = await asyncio.to_thread(load_catalog)
+                else:
+                    result = dispatch(db, state, line, authenticate)
+                if isinstance(result, Choices):
+                    item = await self.push_screen_wait(Picker(result))
+                    if item is None:
+                        return
+                    if result.command == "/model":
+                        result = state.select(db, state.provider + ":" + item)
+                    else:
+                        result = dispatch(db, state, result.command + " " + item)
+                if result is None:
+                    self.exit()
+                else:
+                    self.sid, self.route, self.mode = state.sid, state.route, state.mode
+                    self.query_one("#provider", Select).value = state.provider
+                    self.query_one("#mode", Select).value = self.mode
+                    self.query_one("#context").update(f"Session  {self.sid[:8]}\n{self.route}")
+                    self.log_line(result)
+        except Exception as exc:
+            self.log_line(str(exc))
+        finally:
+            self.finish_task()
 
     def on_input_submitted(self, event):
         prompt = event.value.strip()
         if self.busy or not prompt:
             return
         event.input.value = ""
+        if prompt.startswith("/"):
+            self.command(prompt)
+            return
         self.busy = True
         self.query_one("#side").disabled = True
         event.input.disabled = True

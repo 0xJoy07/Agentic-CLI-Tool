@@ -1,126 +1,121 @@
-import base64
-import hashlib
 import json
 import os
-import secrets
-import time
-import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
 import keyring
 import requests
 
-# API root, example model, credential environment variable
-PROVIDERS = {
-    "chatgpt": ("", "default", None),
-    "opencode": ("https://opencode.ai/inference/openai/v1", "big-pickle", "OPENCODE_API_KEY"),
-    "kilo": ("https://ai-gateway.kilo.ai/api/v1", "anthropic/claude-sonnet-4.5", "KILO_API_KEY"),
-    "openai": ("https://api.openai.com/v1", "gpt-4o-mini", "OPENAI_API_KEY"),
-    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini", "OPENROUTER_API_KEY"),
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY"),
-    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", "GEMINI_API_KEY"),
-    "nvidia": ("https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY"),
-    "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-5", "ANTHROPIC_API_KEY"),
-    "ollama": ("http://127.0.0.1:11434/v1", "qwen2.5-coder:7b", None),
-    "fake": ("", "offline", None),
-}
+PROVIDERS = {"chatgpt": "ChatGPT", "opencode": "OpenCode", "nvidia": "NVIDIA NIM"}
+NIM = "https://integrate.api.nvidia.com/v1"
+DEFAULT = "chatgpt:default"
 
 
-def credential(provider):
-    variable = PROVIDERS[provider][2]
-    if variable:
-        return os.getenv(variable) or keyring.get_password("lunar-cli", provider)
+def executable(provider):
+    name = {"chatgpt": "codex", "opencode": "opencode"}[provider]
+    path = shutil.which(name)
+    if not path:
+        raise ValueError(f"Install the official {name} CLI, then use /login {provider}.")
+    return path
 
 
-def browser_key():
-    verifier = secrets.token_urlsafe(48)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    path = "/callback/" + secrets.token_urlsafe(24)
+def captured(provider, args, **kwargs):
+    result = subprocess.run([executable(provider), *args], capture_output=True,
+                            encoding="utf8", errors="replace", timeout=kwargs.pop("timeout", 45),
+                            **kwargs)
+    if result.returncode:
+        raise ValueError(f"{PROVIDERS[provider]} command failed. Check /login {provider}, "
+                         "your client version, connection, and model access.")
+    return result.stdout
 
-    class Callback(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
 
-        def do_GET(self):
-            url = urlparse(self.path)
-            codes = parse_qs(url.query).get("code", [])
-            if url.path != path or len(codes) != 1:
-                self.send_error(400)
-                return
-            from .auth import page
-            try:
-                response = requests.post(PROVIDERS["openrouter"][0] + "/auth/keys",
-                    json=dict(code=codes[0], code_verifier=verifier, code_challenge_method="S256"), timeout=30)
-                response.raise_for_status()
-                keyring.set_password("lunar-cli", "openrouter", response.json()["key"])
-                body = page("Authentication successful", "OpenRouter granted access and Lunar saved the connection.")
-                status = 200
-            except Exception:
-                self.server.error = "OpenRouter connection failed. Retry login and check your keyring."
-                body = page("Connection failed", self.server.error)
-                status = 400
-            self.server.finished = True
-            self.send_response(status)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-            self.wfile.write(body.encode())
+def nim_headers():
+    key = os.getenv("NVIDIA_API_KEY") or keyring.get_password("lunar-cli", "nvidia")
+    if not key:
+        raise ValueError("Hosted NIM requires NVIDIA_API_KEY. Set it before launching Lunar.")
+    return {"Authorization": "Bearer " + key}
 
-    with HTTPServer(("127.0.0.1", 0), Callback) as server:
-        server.timeout = 1
-        params = dict(callback_url=f"http://127.0.0.1:{server.server_port}{path}",
-                      code_challenge=challenge, code_challenge_method="S256")
-        link = "https://openrouter.ai/auth?" + urlencode(params)
-        print(link)
-        webbrowser.open(link)
-        deadline = time.monotonic() + 180
-        while not hasattr(server, "finished"):
-            if time.monotonic() >= deadline:
-                raise ValueError("Browser login expired.")
-            server.handle_request()
-        if hasattr(server, "error"):
-            raise ValueError(server.error)
+
+def models(provider):
+    if provider == "chatgpt":
+        require_chatgpt()
+        catalog = json.loads(captured(provider, ["debug", "models"]))["models"]
+        ids = [m["slug"] for m in catalog if m.get("visibility") == "list"]
+    elif provider == "opencode":
+        output = captured(provider, ["--standalone", "models"])
+        output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+        ids = re.findall(r"(?m)^\s*(opencode/[\w./:-]+)\s*$", output)
+    elif provider == "nvidia":
+        response = requests.get(NIM + "/models", headers=nim_headers(), timeout=20)
+        response.raise_for_status()
+        ids = [m["id"] for m in response.json()["data"]]
+    else:
+        raise ValueError("Unknown provider.")
+    if not ids:
+        raise ValueError(f"No models reported. Use /login {provider} and retry /model.")
+    return list(dict.fromkeys(ids))
+
+
+def require_chatgpt():
+    status = subprocess.run([executable("chatgpt"), "login", "status"], capture_output=True,
+                            encoding="utf8", errors="replace", timeout=15)
+    message = (status.stdout + status.stderr).lower()
+    if status.returncode or not re.search(r"logged in (?:using|with) chatgpt", message):
+        raise ValueError("Use /login chatgpt to sign in with a ChatGPT account.")
+
+
+def valid_route(route):
+    provider, _, model = route.partition(":")
+    return (provider in PROVIDERS and bool(re.fullmatch(r"[\w./:-]+", model))
+            and (provider != "opencode" or model == "default" or model.startswith("opencode/")))
 
 
 def reply(route, messages):
+    if not valid_route(route):
+        raise ValueError("Choose a supported model with /model.")
     provider, model = route.split(":", 1)
-    if provider == "chatgpt":
-        import subprocess
-        import tempfile
-        from pathlib import Path
-        from .auth import codex
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory, "answer.json")
-            command = [codex(), "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
-                       "--sandbox", "read-only", "--output-last-message", str(output)]
-            if model != "default":
-                command.extend(["--model", model])
-            result = subprocess.run(command + ["-"], cwd=directory, input=json.dumps(messages),
-                                    capture_output=True, encoding="utf8", errors="replace", timeout=180)
-            if result.returncode:
-                raise ValueError("Codex request failed. Check codex login status and model access.")
-            return json.loads(output.read_text(encoding="utf8").strip().removeprefix("```json").removesuffix("```"))
-    if provider == "fake":
-        last = messages[-1]["content"]
-        if last != "Tool result: offline echo":
-            return {"tool": "echo", "text": "offline echo"}
-        return {"answer": "Offline tool round trip succeeded."}
-    root, _, variable = PROVIDERS[provider]
-    key = credential(provider)
-    if variable and not key:
-        raise ValueError(f"Set {variable} or run lunar auth login {provider}.")
-    if provider == "anthropic":
-        result = requests.post(root + "/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
-                               json=dict(model=model, system=messages[0]["content"], messages=messages[1:],
-                                         max_tokens=4096), timeout=120)
-        result.raise_for_status()
-        content = result.json()["content"][0]["text"]
+    if provider == "nvidia":
+        if model == "default":
+            raise ValueError("Choose a NVIDIA NIM model with /model.")
+        response = requests.post(NIM + "/chat/completions", headers=nim_headers(),
+                                 json={"model": model, "messages": messages, "stream": False}, timeout=120)
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
     else:
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
-        result = requests.post(root + "/chat/completions", headers=headers,
-                               json=dict(model=model, messages=messages), timeout=120)
-        result.raise_for_status()
-        content = result.json()["choices"][0]["message"]["content"]
-    return json.loads(content.strip().removeprefix("```json").removesuffix("```").strip())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            if provider == "chatgpt":
+                require_chatgpt()
+                output = root / "answer.json"
+                args = ["exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+                        "--sandbox", "read-only", "--output-last-message", str(output)]
+                if model != "default":
+                    args.extend(["--model", model])
+                captured(provider, args + ["-"], cwd=root, input=json.dumps(messages), timeout=180)
+                content = output.read_text(encoding="utf8")
+            else:
+                if model == "default":
+                    raise ValueError("Choose an OpenCode model with /model.")
+                config = {"agents": {"lunar": {"mode": "primary", "permissions": [
+                    {"action": "*", "resource": "*", "effect": "deny"}]}}}
+                (root / "opencode.jsonc").write_text(json.dumps(config), encoding="utf8")
+                (root / "task.json").write_text(json.dumps(messages), encoding="utf8")
+                events = captured(provider, ["--standalone", "run", "--format", "json", "--agent", "lunar",
+                    "--model", model, "--file", "task.json", "--", "Answer the attached conversation. "
+                    "Return only the JSON action requested in its system message."], cwd=root, timeout=180)
+                parts = []
+                for line in events.splitlines():
+                    if not line.strip():
+                        continue
+                    event = json.loads(line)
+                    if event.get("type") == "error":
+                        raise ValueError("OpenCode request failed. Check account access and /model.")
+                    if event.get("type") == "text":
+                        parts.append(event.get("part", {}).get("text") or event.get("text", ""))
+                content = "".join(parts)
+                if not content:
+                    raise ValueError("OpenCode returned no answer. Check /login and /model.")
+    return json.loads(content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())

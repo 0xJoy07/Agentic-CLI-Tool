@@ -1,28 +1,53 @@
 # Lunar CLI
 
-A local-first Python coding assistant. A LangGraph loop reads and lists workspace files, proposes edits, and saves conversation history in SQLite. Approval mode shows a diff before writing. Plan mode permits reads. Full mode permits workspace writes without asking.
+Lunar is a local terminal coding workspace for ChatGPT, OpenCode Console, and NVIDIA NIM. It stores sessions and edit history in SQLite. The selected provider receives the prompt, recent conversation, and tool results for inference.
 
-## Run
+## Quick start
 
-From the project directory, start an offline smoke test with Python 3.11 or newer.
+Install Python 3.11 or newer and uv. From this checkout:
 
 ~~~sh
-uv run lunar run "Check the tool loop" --model fake:offline
-uv run lunar models list
-uv run lunar auth login openrouter --browser
-uv run lunar models use openrouter:openai/gpt-4o-mini
-uv run lunar
+uv tool install .
 ~~~
 
-Run `uv run lunar` for the full-screen workspace. Choose a provider in the sidebar and select **Connect account**. Enter tasks in the bottom input, follow tool activity in the center pane, and review proposed writes with Apply or Decline. Ctrl+P opens the command palette. Ctrl+L focuses the provider picker. Select Plan to inspect files or Approval to review edits.
+Open a terminal in the repository you want to work on and run `lunar`. For development, use `uv run lunar` from this checkout.
 
-ChatGPT calls the installed official Codex CLI and uses its login. OpenRouter opens a browser consent flow. Claude (Anthropic), OpenCode, Kilo, NVIDIA NIM, OpenAI API, Groq and Gemini open their provider portal and accept an API key through a hidden terminal prompt. A dedicated browser page confirms a completed grant or saved key. A saved API key is first exercised during a model request.
+1. Type `/provider` and select a provider with the arrow keys and Enter.
+2. Type `/login` and complete setup in the provider's official client.
+3. Type `/model` and select a model. Escape cancels the picker. Lunar remembers the selection across restarts.
+4. Try “List the top-level files and explain how to run this project.” Review proposed edits with **Apply** or **Decline**.
 
-For another workspace install once using `uv tool install .` and launch `lunar` there. Use `--ui plain` for the line-oriented interface. The default Ollama route expects a running local server and the configured model already installed. Model availability depends on your provider account. Override the example model using `--model provider:model-id`.
+| Provider | Setup | Model catalog |
+| --- | --- | --- |
+| ChatGPT | Install the official Codex CLI with support for `codex debug models`. Sign in with ChatGPT. | Visible entries reported by Codex. The client can return cached models. |
+| OpenCode | Install OpenCode v2. Select account sign-in in its Console login flow. | OpenCode Console model IDs reported by the local client. |
+| NVIDIA NIM | Supply `NVIDIA_API_KEY` in the environment before launching Lunar. An existing NVIDIA credential saved by an earlier Lunar release also works. | Hosted NVIDIA model catalog. Choose a chat-completion model. |
 
-Use `lunar --continue` to reopen the latest session in the current folder or `lunar --resume ID` after checking `lunar sessions`. Use `lunar undo` to revert the latest assistant edit in the latest session. Undo refuses to overwrite intervening manual changes.
+Hosted NIM requires a developer credential. Its login action checks catalog access. The providers enforce model access, available credit, and rate limits when processing a request. Signing out of ChatGPT or OpenCode affects the account in that official CLI.
 
-API keys come from provider environment variables or your OS keyring. Run `lunar auth list` for environment variable names. Session history includes prompts, tool results and edited file contents in plaintext under `~/.lunar`. Override that directory with `LUNAR_HOME`. Requests to a hosted model include recent conversation and tool results.
+## Workspace commands
+
+| Command | Action |
+| --- | --- |
+| `/help` | Show command help |
+| `/provider [name]` | Choose chatgpt, opencode, or nvidia |
+| `/login [name]`, `/logout [name]` | Manage the selected provider connection |
+| `/model`, `/models` | Browse models for the selected provider |
+| `/model ID` | Switch to a listed model |
+| `/mode [plan\|approval\|full]` | Choose permissions |
+| `/status` | Show workspace, session ID, permissions, and model |
+| `/new`, `/sessions`, `/resume ID` | Create, browse, or resume a workspace session |
+| `/history` | Display the latest 20 stored messages |
+| `/undo` | Restore the last applied edit if the file still matches |
+| `/exit`, `/quit` | Exit Lunar |
+
+Use `lunar --ui plain` for numbered terminal pickers. Shell commands include `lunar auth list`, `lunar auth login chatgpt`, `lunar models list opencode`, `lunar models use PROVIDER:MODEL`, `lunar run "your task"`, `lunar sessions`, `lunar --continue`, `lunar --resume ID`, and `lunar undo`.
+
+## Local data and permissions
+
+Sessions under `~/.lunar` contain plaintext prompts, model output, tool results, and edit history. Use `LUNAR_HOME` to select another directory. The official provider clients manage their own account data and may retain request history.
+
+Plan mode supports inspection, Approval mode asks before writing, and Full mode permits writes in the workspace. Lunar's file tools support UTF-8 text up to 60,000 bytes per file.
 
 ## Development
 
@@ -30,4 +55,4 @@ API keys come from provider environment variables or your OS keyring. Run `lunar
 uv run python -m unittest discover -s tests
 ~~~
 
-The release roadmap is in plan/plan.md. The current file tools support UTF-8 text up to 60,000 bytes per file. The assistant cannot run arbitrary shell commands. The file boundary is intended for a trusted local workspace, not isolation against concurrent hostile processes.
+Licensed under [Apache-2.0](LICENSE).
