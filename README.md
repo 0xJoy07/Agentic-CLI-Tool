@@ -1,102 +1,33 @@
-<div align="center">
-  <a href="https://github.com/0xJoy07/Agentic-CLI-Tool">
-    <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=700&size=50&duration=4000&pause=1000&color=9C51FF&center=true&vCenter=true&width=800&height=100&lines=Infinite+Void;Your+AI+Coding+Assistant;Powered+by+NVIDIA+NIM;Fast.+Interactive.+Agentic." alt="Infinite Void Animated Logo" />
-  </a>
+# Lunar CLI
 
-  <p align="center">
-    <strong>A colorful, professional CLI AI coding assistant designed specifically for NVIDIA's free API endpoints.</strong>
-  </p>
+A local-first Python coding assistant. A LangGraph loop reads and lists workspace files, proposes edits, and saves conversation history in SQLite. Approval mode shows a diff before writing. Plan mode permits reads. Full mode permits workspace writes without asking.
 
-  <p align="center">
-    <a href="https://github.com/0xJoy07/Agentic-CLI-Tool/stargazers"><img src="https://img.shields.io/github/stars/0xJoy07/Agentic-CLI-Tool?color=9C51FF&style=for-the-badge" alt="Stars" /></a>
-    <a href="https://github.com/0xJoy07/Agentic-CLI-Tool/network/members"><img src="https://img.shields.io/github/forks/0xJoy07/Agentic-CLI-Tool?color=5A2D99&style=for-the-badge" alt="Forks" /></a>
-    <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge" alt="License" /></a>
-    <a href="https://build.nvidia.com"><img src="https://img.shields.io/badge/Powered_by-NVIDIA_NIM-76B900.svg?style=for-the-badge&logo=nvidia&logoColor=white" alt="NVIDIA" /></a>
-  </p>
-</div>
+## Run
 
----
+From the project directory, start an offline smoke test with Python 3.11 or newer.
 
-## ✨ Features
+~~~sh
+uv run lunar run "Check the tool loop" --model fake:offline
+uv run lunar models list
+uv run lunar auth login openrouter --browser
+uv run lunar models use openrouter:openai/gpt-4o-mini
+uv run lunar
+~~~
 
-- ⚡ **Fast Models First**: Optimized for speed by defaulting to the fastest models available via NVIDIA NIM (e.g., DeepSeek v4 Flash, Mixtral, Qwen).
-- 🖱️ **Interactive UI**: Navigate available models using a sleek, arrow-key-driven interactive menu.
-- 🤖 **Agent Mode**: AI can create directories, write files, search the web, and run shell commands to complete complex tasks step-by-step.
-- 🎨 **Professional Aesthetics**: Features a clean, terminal-friendly UI with box-drawn panels, a braille spinner, and clear color-coded statuses.
-- 🔌 **Extensible**: Includes built-in support for custom skills and MCP (Model Context Protocol) servers.
+Run `uv run lunar` for the full-screen workspace. Choose a provider in the sidebar and select **Connect account**. Enter tasks in the bottom input, follow tool activity in the center pane, and review proposed writes with Apply or Decline. Ctrl+P opens the command palette. Ctrl+L focuses the provider picker. Select Plan to inspect files or Approval to review edits.
 
----
+ChatGPT calls the installed official Codex CLI and uses its login. OpenRouter opens a browser consent flow. Claude (Anthropic), OpenCode, Kilo, NVIDIA NIM, OpenAI API, Groq and Gemini open their provider portal and accept an API key through a hidden terminal prompt. A dedicated browser page confirms a completed grant or saved key. A saved API key is first exercised during a model request.
 
-## 🚀 Installation
+For another workspace install once using `uv tool install .` and launch `lunar` there. Use `--ui plain` for the line-oriented interface. The default Ollama route expects a running local server and the configured model already installed. Model availability depends on your provider account. Override the example model using `--model provider:model-id`.
 
-You can easily install `infinite-void` locally using `pip`. It requires **Python 3.8+** and `requests`.
+Use `lunar --continue` to reopen the latest session in the current folder or `lunar --resume ID` after checking `lunar sessions`. Use `lunar undo` to revert the latest assistant edit in the latest session. Undo refuses to overwrite intervening manual changes.
 
-1. **Clone this repository:**
-   ```bash
-   git clone https://github.com/0xJoy07/Agentic-CLI-Tool.git
-   cd Agentic-CLI-Tool
-   ```
-2. **Install the package in editable mode:**
-   ```bash
-   pip install -e .
-   ```
-   *(This will make the `infinite-void` command available globally in your terminal!)*
+API keys come from provider environment variables or your OS keyring. Run `lunar auth list` for environment variable names. Session history includes prompts, tool results and edited file contents in plaintext under `~/.lunar`. Override that directory with `LUNAR_HOME`. Requests to a hosted model include recent conversation and tool results.
 
----
+## Development
 
-## 🔑 Configuration
+~~~sh
+uv run python -m unittest discover -s tests
+~~~
 
-This tool uses NVIDIA's free API endpoints. You will need an API key to unleash the void.
-
-1. Get your free key from: [NVIDIA API Models](https://build.nvidia.com/models?filters=nimType%3Anim_type_preview)
-2. Run `infinite-void`. The tool will prompt you for the key on startup, keeping it securely in memory for the session.
-3. You can clear the key anytime with the `/clear-key` command.
-
----
-
-## 💻 Usage
-
-Start the interactive CLI from any directory. Outputs and data will be saved to your current working directory:
-
-```bash
-infinite-void
-```
-
-**Launch Options:**
-- `infinite-void --models` : List all available fast models directly in the terminal.
-- `infinite-void --cwd <path>` : Launch the agent in a specific workspace directory.
-
-### 🎮 In-App Commands
-
-| Command | Description |
-| :--- | :--- |
-| `(text)` | Run an agent task directly from your prompt (default behavior). |
-| `/model` | Open the interactive model selector. |
-| `/models`| Browse all fast models in a list. |
-| `/chat <prompt>` | Send a single conversational message without triggering tools. |
-| `/agent <goal>` | Explicitly run an agentic task to build or fix code. |
-| `/tools` | View all available agent tools. |
-| `/run <cmd>` | Run a shell command in your workspace. |
-| `/search <query>` | Perform a DuckDuckGo web search. |
-| `/history` | Show recent chat history. |
-| `/skills` | Manage custom agent skills (add, import, list, use, off). |
-| `/mcp` | Manage MCP server integrations. |
-| `/key` | Enter or update your NVIDIA API key. |
-| `/exit` or `/quit` | Quit the CLI and clear your API key from memory. |
-
----
-
-## 🛠️ Development & Contribution
-
-This is an open-source project. Contributions, bug reports, and feature requests are highly welcome!
-
-### Local Development Setup
-1. Fork and clone the repository.
-2. Run `pip install -e .` to setup the local environment.
-3. You can run `infinite-void` directly to test your changes.
-4. Outputs are saved in the `outputs/` folder, and conversation history/data in `.infinite_void_data/`. *(Both are safely ignored by Git).*
-
-<div align="center">
-  <br>
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=16&duration=5000&pause=2000&color=5A2D99&center=true&vCenter=true&width=400&height=40&lines=Built+for+the+Open+Source+Community" alt="Footer SVG" />
-</div>
+The release roadmap is in plan/plan.md. The current file tools support UTF-8 text up to 60,000 bytes per file. The assistant cannot run arbitrary shell commands. The file boundary is intended for a trusted local workspace, not isolation against concurrent hostile processes.

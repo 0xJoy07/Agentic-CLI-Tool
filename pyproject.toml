@@ -1,19 +1,19 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "infinite-void"
+name = "lunar-cli"
 version = "0.1.0"
-description = "Colorful NVIDIA free-endpoint CLI agent"
+description = "Local-first terminal coding assistant"
 requires-python = ">=3.11"
-dependencies = [
-    "requests>=2.31.0",
-]
+dependencies = ["requests>=2.31", "langgraph>=0.2,<2", "rich>=13", "keyring>=24", "textual>=1"]
+
+[project.optional-dependencies]
+tui = ["textual>=1"]
 
 [project.scripts]
-infinite-void = "infinite_void.infinite_void:main"
+lunar = "lunar_cli.cli:main"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["infinite_void*"]
+[tool.setuptools]
+packages = ["lunar_cli"]
