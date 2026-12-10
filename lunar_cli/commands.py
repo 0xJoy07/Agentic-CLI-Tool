@@ -2,10 +2,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .auth import account
-from .engine import session, undo
+from .engine import edit_diff, session, undo
 from .providers import DEFAULT, PROVIDERS, models, valid_route
 
 HELP = {
+    "/clear": "Start an empty session and keep the previous history",
+    "/diff": "Show changes applied in this session",
+    "/connect": "Connect a provider account",
+    "/mcps": "Configure MCP servers, browse tools, or invoke a tool",
     "/help": "Show these commands",
     "/provider": "Choose the active provider",
     "/login": "Connect an account for the active provider",
@@ -58,6 +62,23 @@ class Choices:
 def dispatch(db, state, line, authenticate=account):
     cmd, _, arg = line.strip().partition(" ")
     arg = arg.strip()
+    if cmd == "/clear":
+        cmd = "/new"
+    if cmd == "/diff":
+        rows = db.execute("SELECT path,before,after FROM edits WHERE session=? AND status='applied' ORDER BY rowid",
+                          (state.sid,))
+        changes = []
+        for path, before, after in rows:
+            changes.append(edit_diff(path, before, after) or f"{path} (no changed lines)")
+        return "\n\n".join(changes) or "No applied edits in this session."
+    if cmd == "/connect":
+        if not arg:
+            return Choices("Connect a provider", list(PROVIDERS), "/login")
+        cmd = "/login"
+    if cmd == "/mcps":
+        import asyncio
+        from .mcp_client import manage
+        return asyncio.run(manage(db, state.root, arg))
     if cmd in ("/login", "/logout"):
         provider = arg or state.provider
         result = authenticate(provider, cmd == "/login")
@@ -71,6 +92,8 @@ def dispatch(db, state, line, authenticate=account):
             raise ValueError("Choose chatgpt, opencode, or nvidia.")
         if arg != state.provider:
             state.select(db, arg + ":default")
+        if arg == "opencode" and state.route == "opencode:default":
+            return "OpenCode selected. Send a prompt to try a free model or use /model to choose one."
         return f"{PROVIDERS[arg]} selected. Use /login or /model."
     if cmd in ("/model", "/models"):
         catalog = models(state.provider)

@@ -5,3 +5,27 @@ __pycache__/
 build/
 dist/
 .uv-cache/
+
+# Local configuration and session data
+.env
+.env.*
+!.env.example
+/.lunar/
+/auth/
+sessions.db
+sessions.db-wal
+sessions.db-shm
+
+# Development and test artifacts
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.lunar-test-runner.tmp
+.DS_Store
+Thumbs.db
+
+# Calculator generated while exercising workspace writes
+/index.html
+/script.js
+/styles.css

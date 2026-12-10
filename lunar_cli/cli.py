@@ -15,11 +15,14 @@ def main(argv=None):
     parser.add_argument("--continue", dest="resume", action="store_const", const="latest")
     parser.add_argument("--resume")
     parser.add_argument("--model", help="provider:model")
+    parser.add_argument("--workspace", type=Path, metavar="DIR",
+                        help="directory Lunar reads and writes (default: current directory)")
     parser.add_argument("--mode", choices=("approval","plan","full"), default="approval")
     parser.add_argument("--ui", choices=("rich","plain","tui"), default="tui")
     commands = parser.add_subparsers(dest="command")
     once = commands.add_parser("run")
     once.add_argument("prompt")
+    once.add_argument("--workspace", type=Path, metavar="DIR", default=argparse.SUPPRESS)
     for name in ("mode","model"):
         opts = {"choices":("approval","plan","full")} if name == "mode" else {}
         once.add_argument("--" + name, default=argparse.SUPPRESS, **opts)
@@ -37,14 +40,16 @@ def main(argv=None):
     commands.add_parser("undo")
     args = parser.parse_args(argv)
     db = database()
-    root = Path.cwd().resolve()
     try:
+        root = (args.workspace or Path.cwd()).expanduser().resolve()
+        if not root.is_dir():
+            raise ValueError(f"Workspace directory does not exist: {root}")
         if args.command == "auth":
             if args.operation == "list":
                 for provider, label in PROVIDERS.items():
                     print(f"{provider:12} {label}")
             else:
-                print(account(args.provider, args.operation == "login"))
+                print(account(args.provider, args.operation == "login", standalone=True))
             return 0
         route = getattr(args, "route", None) or args.model or saved_route(db)
         if not valid_route(route):
@@ -69,11 +74,19 @@ def main(argv=None):
             print(undo(db, sid, root))
             return 0
         def approve(diff):
-            print(ascii(diff)[1:-1].replace("\\n","\n"))
-            return sys.stdin.isatty() and input("Apply this edit? [y/N] ").lower() == "y"
+            preview = "".join(c if c.isprintable() or c in "\n\t" else ascii(c)[1:-1] for c in diff)
+            print(preview, file=sys.stderr)
+            if not sys.stdin.isatty():
+                print("Approval requires an interactive terminal. For unattended writes, "
+                      "select --mode full.", file=sys.stderr)
+                return False
+            print("Apply this edit? [y/N] ", end="", file=sys.stderr, flush=True)
+            return input().strip().lower() == "y"
         state = WorkspaceState(root, sid, route, args.mode)
         def ask(prompt):
-            return run(db, state.sid, root, state.route, state.mode, prompt, approve)
+            print(f"Workspace {root}  |  {state.route}  |  {state.mode}", file=sys.stderr)
+            return run(db, state.sid, root, state.route, state.mode, prompt, approve,
+                       activity=lambda detail: print(detail, file=sys.stderr, flush=True))
         if args.command == "run":
             print(ask(args.prompt))
         elif args.ui == "tui":
